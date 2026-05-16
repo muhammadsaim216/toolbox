@@ -3,13 +3,15 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: API specification for multi-tool file conversion website
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: tools
+    description: Text and utility tools
 paths:
   /healthz:
     get:
@@ -24,6 +26,121 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /tools/word-count:
+    post:
+      operationId: wordCount
+      tags: [tools]
+      summary: Count words, characters, and sentences in text
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TextInput"
+      responses:
+        "200":
+          description: Word count result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WordCountResult"
+
+  /tools/case-convert:
+    post:
+      operationId: caseConvert
+      tags: [tools]
+      summary: Convert text case (uppercase, lowercase, title case, etc.)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CaseConvertInput"
+      responses:
+        "200":
+          description: Converted text
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TextResult"
+
+  /tools/base64:
+    post:
+      operationId: base64Transform
+      tags: [tools]
+      summary: Encode or decode base64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Base64Input"
+      responses:
+        "200":
+          description: Base64 result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TextResult"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResult"
+
+  /tools/url-encode:
+    post:
+      operationId: urlEncode
+      tags: [tools]
+      summary: URL encode or decode text
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UrlEncodeInput"
+      responses:
+        "200":
+          description: URL encode/decode result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TextResult"
+
+  /tools/json-format:
+    post:
+      operationId: jsonFormat
+      tags: [tools]
+      summary: Format and validate JSON
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TextInput"
+      responses:
+        "200":
+          description: Formatted JSON result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JsonFormatResult"
+
+  /tools/stats:
+    get:
+      operationId: getToolStats
+      tags: [tools]
+      summary: Get stats about available tools and conversions
+      responses:
+        "200":
+          description: Tool stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ToolStats"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +151,123 @@ components:
       required:
         - status
 
+    TextInput:
+      type: object
+      properties:
+        text:
+          type: string
+      required:
+        - text
+
+    TextResult:
+      type: object
+      properties:
+        result:
+          type: string
+      required:
+        - result
+
+    ErrorResult:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+
+    WordCountResult:
+      type: object
+      properties:
+        words:
+          type: integer
+        characters:
+          type: integer
+        charactersNoSpaces:
+          type: integer
+        sentences:
+          type: integer
+        paragraphs:
+          type: integer
+        readingTimeMinutes:
+          type: number
+      required:
+        - words
+        - characters
+        - charactersNoSpaces
+        - sentences
+        - paragraphs
+        - readingTimeMinutes
+
+    CaseConvertInput:
+      type: object
+      properties:
+        text:
+          type: string
+        mode:
+          type: string
+          enum: [uppercase, lowercase, titlecase, sentencecase, camelcase, snakecase, kebabcase]
+      required:
+        - text
+        - mode
+
+    Base64Input:
+      type: object
+      properties:
+        text:
+          type: string
+        mode:
+          type: string
+          enum: [encode, decode]
+      required:
+        - text
+        - mode
+
+    UrlEncodeInput:
+      type: object
+      properties:
+        text:
+          type: string
+        mode:
+          type: string
+          enum: [encode, decode]
+      required:
+        - text
+        - mode
+
+    JsonFormatResult:
+      type: object
+      properties:
+        result:
+          type: string
+        valid:
+          type: boolean
+        error:
+          type: ["string", "null"]
+      required:
+        - result
+        - valid
+        - error
+
+    ToolStats:
+      type: object
+      properties:
+        totalTools:
+          type: integer
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/CategoryStat"
+      required:
+        - totalTools
+        - categories
+
+    CategoryStat:
+      type: object
+      properties:
+        name:
+          type: string
+        count:
+          type: integer
+      required:
+        - name
+        - count
