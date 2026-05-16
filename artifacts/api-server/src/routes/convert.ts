@@ -1,7 +1,7 @@
 import { Router } from "express";
+import ExcelJS from "exceljs";
 import multer from "multer";
 import path from "path";
-import XLSX from "xlsx";
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024 } });
@@ -74,12 +74,36 @@ router.post("/convert/image-resize", upload.single("file"), async (req, res) => 
   }
 });
 
-router.post("/convert/csv-to-xlsx", upload.single("file"), (req, res) => {
+function excelCellToString(value: ExcelJS.CellValue): string {
+  if (value == null) return "";
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === "object") {
+    if ("error" in value) return "";
+    if ("result" in value) return excelCellToString(value.result as ExcelJS.CellValue);
+    if ("richText" in value && Array.isArray(value.richText)) {
+      return value.richText.map((rt: { text: string }) => rt.text).join("");
+    }
+    if ("text" in value) return String(value.text);
+  }
+  return "";
+}
+
+function csvEscape(val: string): string {
+  return val.includes(",") || val.includes('"') || val.includes("\n")
+    ? `"${val.replace(/"/g, '""')}"`
+    : val;
+}
+
+router.post("/convert/csv-to-xlsx", upload.single("file"), async (req, res) => {
   if (!req.file) { res.status(400).json({ error: "No file uploaded" }); return; }
   try {
-    const csvText = req.file.buffer.toString("utf8");
-    const wb = XLSX.read(csvText, { type: "string" });
-    const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
+    const { Readable } = await import("stream");
+    const wb = new ExcelJS.Workbook();
+    const stream = Readable.from(req.file.buffer);
+    await wb.csv.read(stream);
+    const buf = await wb.xlsx.writeBuffer();
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     res.setHeader("Content-Disposition", 'attachment; filename="converted.xlsx"');
     res.send(buf);
@@ -89,15 +113,21 @@ router.post("/convert/csv-to-xlsx", upload.single("file"), (req, res) => {
   }
 });
 
-router.post("/convert/xlsx-to-csv", upload.single("file"), (req, res) => {
+router.post("/convert/xlsx-to-csv", upload.single("file"), async (req, res) => {
   if (!req.file) { res.status(400).json({ error: "No file uploaded" }); return; }
   try {
-    const wb = XLSX.read(req.file.buffer, { type: "buffer" });
-    const sheet = wb.Sheets[wb.SheetNames[0]];
-    const csv = XLSX.utils.sheet_to_csv(sheet);
+    const wb = new ExcelJS.Workbook();
+    const ab = req.file.buffer.buffer.slice(req.file.buffer.byteOffset, req.file.buffer.byteOffset + req.file.buffer.byteLength);
+    await wb.xlsx.load(ab as ArrayBuffer);
+    const ws = wb.worksheets[0];
+    const csvRows: string[] = [];
+    ws.eachRow({ includeEmpty: false }, (row) => {
+      const cells = (row.values as ExcelJS.CellValue[]).slice(1);
+      csvRows.push(cells.map((c) => csvEscape(excelCellToString(c))).join(","));
+    });
     res.setHeader("Content-Type", "text/csv");
     res.setHeader("Content-Disposition", 'attachment; filename="converted.csv"');
-    res.send(csv);
+    res.send(csvRows.join("\n"));
   } catch (err) {
     req.log.error({ err }, "XLSX to CSV failed");
     res.status(500).json({ error: "Conversion failed" });
